@@ -1,0 +1,49 @@
+version: '3.8'
+
+# Development compose override
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: netzone_db_dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: netzone
+      POSTGRES_PASSWORD: netzonedev
+      POSTGRES_DB: netzone_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: netzone_dev
+    depends_on:
+      - postgres
+    environment:
+      DATABASE_URL: postgresql://netzone:netzonedev@postgres:5432/netzone_dev?schema=public
+      JWT_SECRET: dev-jwt-secret-not-for-production
+      NEXTAUTH_SECRET: dev-nextauth-secret
+      NEXTAUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NODE_ENV: development
+      # 3x-ui - fill in for real provisioning testing
+      THREEXUI_BASE_URL: ${THREEXUI_BASE_URL:-http://localhost:2053}
+      THREEXUI_USERNAME: ${THREEXUI_USERNAME:-admin}
+      THREEXUI_PASSWORD: ${THREEXUI_PASSWORD:-admin}
+      THREEXUI_INBOUND_ID: ${THREEXUI_INBOUND_ID:-1}
+      THREEXUI_SERVER_NAME: ${THREEXUI_SERVER_NAME:-NETZONE Dev Server}
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    command: sh -c "npx prisma migrate dev --name init && npx prisma db seed && npm run dev"
+
+volumes:
+  postgres_dev_data:

@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: netzone_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-netzone}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-netzonepassword}
+      POSTGRES_DB: ${POSTGRES_DB:-netzone}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-netzone}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: netzone_app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-netzone}:${POSTGRES_PASSWORD:-netzonepassword}@postgres:5432/${POSTGRES_DB:-netzone}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-change-this-secret-in-production}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-change-this-secret-in-production}
+      NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
+      THREEXUI_BASE_URL: ${THREEXUI_BASE_URL}
+      THREEXUI_USERNAME: ${THREEXUI_USERNAME}
+      THREEXUI_PASSWORD: ${THREEXUI_PASSWORD}
+      THREEXUI_INBOUND_ID: ${THREEXUI_INBOUND_ID:-1}
+      THREEXUI_SERVER_NAME: ${THREEXUI_SERVER_NAME:-NETZONE Server}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    volumes:
+      - uploads:/app/public/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: netzone_migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-netzone}:${POSTGRES_PASSWORD:-netzonepassword}@postgres:5432/${POSTGRES_DB:-netzone}?schema=public
+    command: >
+      sh -c "npx prisma migrate deploy && npx prisma db seed"
+    restart: "no"
+
+volumes:
+  postgres_data:
+  uploads:

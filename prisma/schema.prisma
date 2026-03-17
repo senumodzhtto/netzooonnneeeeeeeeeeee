@@ -1,0 +1,179 @@
+// This is your Prisma schema file
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAYMENT_SUBMITTED
+  APPROVED
+  REJECTED
+  PROVISIONING
+  ACTIVE
+  FAILED
+  EXPIRED
+  SUSPENDED
+}
+
+enum TicketStatus {
+  OPEN
+  REPLIED
+  CLOSED
+}
+
+enum ProvisionStatus {
+  PENDING
+  GENERATED
+  FAILED
+  SUSPENDED
+  EXPIRED
+}
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  name              String
+  password          String
+  role              UserRole  @default(CUSTOMER)
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  orders            Order[]
+  tickets           SupportTicket[]
+  auditLogs         AuditLog[]
+  sessions          Session[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Plan {
+  id               String   @id @default(cuid())
+  name             String
+  description      String?
+  price            Float
+  durationDays     Int
+  trafficGB        Int
+  connectionLimit  Int      @default(1)
+  isActive         Boolean  @default(true)
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  orders           Order[]
+}
+
+model Order {
+  id                String      @id @default(cuid())
+  userId            String
+  planId            String
+  status            OrderStatus @default(PENDING_PAYMENT)
+  amount            Float
+  rejectionReason   String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan              Plan        @relation(fields: [planId], references: [id])
+  paymentProofs     PaymentProof[]
+  provisionedService ProvisionedService?
+  auditLogs         AuditLog[]
+}
+
+model PaymentProof {
+  id          String   @id @default(cuid())
+  orderId     String
+  fileUrl     String
+  fileName    String
+  fileSize    Int
+  mimeType    String
+  uploadedAt  DateTime @default(now())
+
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model ProvisionedService {
+  id                String          @id @default(cuid())
+  orderId           String          @unique
+  status            ProvisionStatus @default(PENDING)
+  clientEmail       String?
+  clientUuid        String?
+  inboundId         Int?
+  connectionUri     String?
+  vmessConfig       String?
+  vlessConfig       String?
+  trojanConfig      String?
+  serverName        String?
+  serverAddress     String?
+  serverPort        Int?
+  expiryTimestamp   DateTime?
+  trafficQuotaGB    Int?
+  panelResponse     Json?
+  provisionedAt     DateTime?
+  lastSyncAt        DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model SupportTicket {
+  id          String        @id @default(cuid())
+  userId      String
+  subject     String
+  status      TicketStatus  @default(OPEN)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replies     SupportReply[]
+}
+
+model SupportReply {
+  id        String        @id @default(cuid())
+  ticketId  String
+  authorId  String
+  isAdmin   Boolean       @default(false)
+  message   String
+  createdAt DateTime      @default(now())
+
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  orderId   String?
+  action    String
+  details   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+}
+
+model AppSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
